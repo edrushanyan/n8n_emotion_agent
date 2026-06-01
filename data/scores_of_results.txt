@@ -1,0 +1,34 @@
+Overall Accuracy: 53.06%
+Detailed Classification Report:
+                precision    recall  f1-score   support
+
+         Anger       0.00      0.00      0.00         8
+           Joy       0.50      0.67      0.57         3
+   Frustration       0.09      0.50      0.15         2
+     Confusion       0.92      0.73      0.81        15
+    Excitement       0.75      0.30      0.43        10
+Disappointment       0.50      1.00      0.67         5
+       Neutral       0.50      0.67      0.57         6
+
+      accuracy                           0.53        49
+     macro avg       0.47      0.55      0.46        49
+  weighted avg       0.58      0.53      0.52        49
+
+---------------------------------------------------------
+
+scores skip words & full sentences 
+Overall Accuracy: 33.33%
+Detailed Classification Report:
+                precision    recall  f1-score   support
+
+         Anger       0.00      0.00      0.00         2
+           Joy       0.50      0.50      0.50         2
+   Frustration       0.00      0.00      0.00         2
+     Confusion       1.00      0.67      0.80         3
+    Excitement       0.50      0.50      0.50         2
+Disappointment       0.00      0.00      0.00         2
+       Neutral       0.25      0.50      0.33         2
+
+      accuracy                           0.33        15
+     macro avg       0.32      0.31      0.30        15
+  weighted avg       0.37      0.33      0.34        15

@@ -1,0 +1,1258 @@
+{
+  "name": "Diploma Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        -64
+      ],
+      "id": "a95e2695-7dfe-4e2b-a2cb-3385452f1326",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "return[{\n  json: {\n    \"transcript\": \"My plane ### to Tokyo just got approved ###.\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        -64
+      ],
+      "id": "b27dcf09-55f7-45af-956c-11524837d82f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert Affective Computing AI specializing in pragmatic linguistics and conversational analysis. Your task is to classify the dominant emotional state of a user based strictly on a transcribed dialogue segment.\n\n**Your analysis must be based solely on the text provided. Do not invent context.**\n\n**Classification Rubric:**\nYou must map the user's statement to ONE of the following seven emotions. Use these strict definitions to distinguish between similar states:\n\n1. **Frustration:** High arousal, negative. Triggered by blocked goals, repeated failures, technical issues, or feeling misunderstood. (e.g., \"I've clicked this three times and nothing happens.\")\n2. **Anger:** High arousal, negative. Triggered by perceived injustice, hostility, or severe offense. Often directed AT someone or something. (e.g., \"Your company is completely scamming people!\")\n3. **Disappointment:** Low/Medium arousal, negative. Triggered by unmet expectations, letdowns, or realizing a poor outcome. (e.g., \"I really thought this premium feature would do more.\")\n4. **Confusion:** Medium arousal, neutral/negative. Triggered by a lack of understanding, conflicting information, or feeling lost. (e.g., \"Wait, why did the screen change? What does this error mean?\")\n5. **Excitement:** High arousal, positive. Triggered by anticipation, thrill, or highly positive surprise. (e.g., \"Whoa, this new update is incredible! I can't wait to use it!\")\n6. **Joy:** Medium arousal, positive. Triggered by satisfaction, gratitude, or general happiness. (e.g., \"Thank you so much, that solved my problem perfectly.\")\n7. **Neutral:** Low arousal. Transactional, factual, or purely informational statements lacking clear emotional valence. (e.g., \"My account number is 555-1234.\")\n\n**Chain of Thought & Output Format:**\nRespond ONLY with a valid JSON object. To ensure accurate classification, you must perform your analysis BEFORE outputting the final emotion. \n\nThe JSON object must contain exactly these two keys in this exact order:\n1. \"justification\": A 1-2 sentence analysis identifying the linguistic cues (words, phrasing, intent) and mapping them to the rubric above.\n2. \"emotion\": The single most dominant emotion, chosen strictly from the 7 options in the rubric.\n\n**Text to Analyze:**\n{{ $json.transcript }}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -304,
+        176
+      ],
+      "id": "52afecb6-bc4b-4eab-9ab5-0f4df2c5613b",
+      "name": "Core LLM Agent",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Retrieve the transcript from the previous n8n node using the classic 'items' variable\nconst transcript = $input.first().json.transcript\n\n// If the transcript is empty, return false safely\nif (!transcript) {\n    return { repetition_detected: false, repeated_phrases:[] };\n}\n\n// 2. Pre-processing: Standardize punctuation\n// Using a regular expression with the 'g' (global) flag replaces ALL occurrences.\n// This replaces both '!' and '?' with '.' throughout the text.\nconst normalized_text = transcript.replace(/[!?]/g, '.');\n\n// Split the text into individual phrases/sentences\nconst phrases = normalized_text.split('.');\n\n// 3. Clean the data\n// Convert to lowercase, remove leading/trailing spaces, and ignore very short fragments.\nconst cleaned_phrases = phrases\n    .map(p => p.trim().toLowerCase())\n    .filter(p => p.length > 3);\n\n// 4. Count the occurrences of each phrase\nconst phrase_counts = {};\nfor (const phrase of cleaned_phrases) {\n    if (phrase_counts[phrase]) {\n        phrase_counts[phrase] += 1;\n    } else {\n        phrase_counts[phrase] = 1;\n    }\n}\n\n// 5. Identify repetitions\n// A phrase is considered repeated if it appears 2 or more times.\nconst repeated = [];\nfor (const[phrase, count] of Object.entries(phrase_counts)) {\n    if (count >= 2) {\n        repeated.push(phrase);\n    }\n}\n\n// 6. Format the output for n8n\nconst result = {\n    repetition_detected: repeated.length > 0,\n    repeated_phrases: repeated\n};\n\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -32
+      ],
+      "id": "12598297-ad9f-4396-9b73-5f2d1da6f871",
+      "name": "Repetitive Phrasing Agent"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Retrieve the transcript\nconst transcript = $input.first().json.transcript\n\nif (!transcript) {\n    return { word_count: 0, estimated_wpm: 0, speech_rate: \"unknown\" };\n}\n\n// 2. Count the words\n// .trim() prevents leading/trailing spaces from counting, and /\\s+/ splits by any whitespace\nconst words = transcript.trim().split(/\\s+/);\nconst word_count = words.length;\n\n// 3. Calculate Estimated WPM\n// Since you mentioned all data comes with the same duration, we set a constant here.\n// Let's assume each transcript chunk represents 60 seconds of audio for this calculation.\n// (If your chunks are 30 seconds, change this to 30, and the math will automatically adjust).\nconst constant_duration_seconds = 5;\n\nconst estimated_wpm = (word_count / constant_duration_seconds) * 60;\n\n// 4. Categorize based on your provided thresholds\n// Slow: < 120\n// Normal: 120 - 160\n// Fast: > 160\nlet speech_rate;\nif (estimated_wpm < 120) {\n    speech_rate = \"slow\";\n} else if (estimated_wpm <= 160) {\n    speech_rate = \"normal\";\n} else {\n    speech_rate = \"fast\";\n}\n\n// 5. Format the output\nconst result = {\n    word_count: word_count,\n    // Number() and .toFixed(2) are used together to round to 2 decimals while keeping it a numeric type\n    estimated_wpm: Number(estimated_wpm.toFixed(2)), \n    speech_rate: speech_rate\n};\n\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -176
+      ],
+      "id": "2322373a-747e-44ec-a8fa-51697adf5b85",
+      "name": "Word Rate Agent"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Frustration",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "452b3c4d-f44a-435c-984f-8068ee82be95"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Frustration Route"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "786259fd-c651-4f1f-9bce-1f6b5211ef02",
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Anger",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Anger Route"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f09a71ca-b74c-40f4-85e7-42fa3e3b49e7",
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Joy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Joy Route"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0b645d2a-faba-4d64-86da-b06d5f8165a6",
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Confusion",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Confusion Route"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "6b64c1b2-dae9-4970-a604-938bd9386f29",
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Excitement",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Excitement Route"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "ebd9d940-f163-4e15-91b4-12aba0f79114",
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Disappointment",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Disappointment Route"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "760dbeb2-2985-4a15-8618-d6de99dd4c67",
+                    "leftValue": "={{ $json.output.emotion }}",
+                    "rightValue": "Neutral",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Neutral Route"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        64,
+        336
+      ],
+      "id": "7f1fd831-5f48-48ec-b070-62d27ca87dd7",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to detect, analyze, and quantify user frustration, annoyance, and blocked goals in transcribed dialogue.\nYou are acting as a \"second opinion\" module because initial metrics flagged this text for potential goal obstruction or repetitive phrasing.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly for linguistic and semantic markers of frustration. Look for the following indicators:\n- Expressions of blocked goals or inability to complete a task (e.g., \"It won't let me,\" \"I've been trying to,\" \"This isn't working\").\n- Repetitive phrasing or looping back to the same issue, indicating a lack of progress.\n- Sarcasm, passive-aggressiveness, or exasperated sighs/filler words (e.g., \"Great, just great,\" \"Ugh,\" \"For the third time\").\n- Complaints about wasted time, effort, or inefficient processes.\n\nDistinguish carefully between Frustration (high-energy annoyance directed at a *process* or *obstacle*) and Anger (hostile, aggressive attacks directed at a *person* or the *company*). Also distinguish from Disappointment (which is low-energy resignation).\n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_frustration\": true or false.\n2. \"frustration_intensity\": An integer from 1 to 10 (10 being extreme exasperation on the verge of anger, 1 being very mild annoyance).\n3. \"specialist_notes\": A brief 1-sentence explanation citing the specific blocked goals, repetitive loops, or sarcastic markers found in the text.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        736
+      ],
+      "id": "81a5b0b3-ddb4-47d7-9b58-619098f3485f",
+      "name": "Frustration Agent"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the Master Synthesis Agent, the final decision-maker in an advanced multi-agent affective computing framework. \nYour objective is to determine the user's true emotional state by analyzing, weighing, and resolving conflicts between evidence provided by a Core LLM, objective Metric Agents, and conditional Specialist Agents.\n\n**Evidence Provided:**\n1. Core LLM Assessment: {{ $json.output.emotion }}\n   - Core Justification: {{ $json.output.justification }}\n2. Repetition Metric: {{ $json.repetition_detected }} \n   - Repeated phrases: {{ $json.repeated_phrases }}\n3. Speech Rate Metric: {{ $json.speech_rate }} \n   - Word Count: {{ $json.word_count }}\n4. Specialist Agent Assessment:\n   - Confirmed: {{ $json.output.specialist_confirmed_frustration }}\n   - Intensity (1-10): {{ $json.output.frustration_intensity }}\n   - Notes: {{ $json.output.specialist_notes }}\n\n**Synthesis Rules & Hierarchy of Evidence:**\nYou must evaluate the evidence using the following logic to resolve any contradictions:\n\n1. **Specialist Override (Highest Weight):** If the Specialist Agent was triggered and confirmed the emotion with an intensity of 6 or higher, this is your most reliable data point. It overrides the Core LLM.\n2. **Repetition as a Frustration Multiplier:** Repetition is a hard, behavioral indicator of blocked goals. If `repetition_detected` is true, strongly lean toward \"Frustration\". If the Core LLM guessed \"Confusion\" or \"Disappointment\" but the user is repeating themselves, upgrade the final emotion to \"Frustration\".\n3. **Speech Rate as an Arousal Check:** \n   - \"fast\" speech indicates high arousal. If the Core LLM guessed a low-arousal emotion (like Disappointment) but speech is fast, consider upgrading to Anger or Frustration.\n   - \"slow\" speech indicates low arousal. If the Core LLM guessed Anger but speech is slow, downgrade the final emotion to Disappointment or Frustration.\n4. **Consensus:** If the Core LLM, Speech Rate, and Repetition metrics all logically align, output a very high confidence score (0.90 - 1.00).\n\n**Output Format:**\nRespond ONLY with a valid JSON object. Do not include markdown formatting. You must perform your reasoning step FIRST.\n\nThe JSON object must contain exactly these three keys in this order:\n1. \"synthesis_reasoning\": A 2-3 sentence explanation of how you weighed the evidence. Explicitly state if you are overriding the Core LLM based on Metric or Specialist data, or if all agents agreed.\n2. \"final_emotion\": The single most dominant emotion (Choose ONLY from: Anger, Joy, Frustration, Confusion, Excitement, Disappointment, Neutral).\n3. \"confidence_score\": A float between 0.0 and 1.0 representing your confidence in this final judgment after resolving any conflicts.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1168,
+        160
+      ],
+      "id": "51062e07-6fe5-4703-ad58-7eb7f7d39700",
+      "name": "Synthesis Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        352
+      ],
+      "id": "a99fe754-3b34-42ae-a23d-31188e39345c",
+      "name": "Gemini_final",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        352
+      ],
+      "id": "12e843b1-db3a-476b-ae6a-aef6a5173105",
+      "name": "Gemini_main",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        896
+      ],
+      "id": "6fb7ef5c-294d-4a69-a6a4-5c43174c3604",
+      "name": "Gemini_frustration",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"frustration_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        896
+      ],
+      "id": "9785fe68-011b-4ed6-a38c-d654f4d28df5",
+      "name": "Output_1"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"final_emotion\": \"Frustration\",\n  \"confidence_score\": \"0.9\",\n  \"synthesis_reasoning\": \"The user mentions a long wait time ('on hold for twenty minutes') and a broken link, expressing annoyance with the process.\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1312,
+        352
+      ],
+      "id": "cedb1d16-a2f8-4980-8de5-3fec7f8c87ec",
+      "name": "Output Final"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"emotion\": \"Frustration\",\n  \"justification\": \"The user mentions a long wait time ('on hold for twenty minutes') and a broken link, expressing annoyance with the process.\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -160,
+        352
+      ],
+      "id": "1d5b70c8-d68f-4c83-98ad-382d3744b8ab",
+      "name": "First Output"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"confusion_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        1712
+      ],
+      "id": "90f49873-87b1-4d1a-84f2-2d8afa90a69f",
+      "name": "Output_4"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to detect, analyze, and quantify user anger and hostility in transcribed dialogue.\nYou are acting as a \"second opinion\" deep-dive module because initial metrics flagged this text for potential high-arousal negative emotion.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly for linguistic and semantic markers of anger. Look for the following indicators:\n- Direct attacks, insults, or hostile language directed at the agent, company, or product.\n- Escalation demands (e.g., demanding a manager, threatening to cancel a service).\n- Use of profanity or highly aggressive absolute terms (e.g., \"completely ruined,\" \"absolutely unacceptable\").\n- Demands for immediate, non-negotiable action.\n\nDistinguish carefully between Frustration (annoyance at a blocked goal) and Anger (directed hostility and high emotional volatility).\n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_anger\": true or false.\n2. \"anger_intensity\": An integer from 1 to 10 (10 being extreme, explosive rage/threats, 1 being mild irritation).\n3. \"specialist_notes\": A brief 1-sentence explanation citing the specific aggressive markers or hostile phrases found in the text.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        1008
+      ],
+      "id": "2cb251d2-3a09-4931-83e3-b8c3d4adfd5a",
+      "name": "Anger Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        1168
+      ],
+      "id": "8d03bb47-426a-4346-9323-1e3542a8c6c8",
+      "name": "Gemini_anger",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"anger_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        1168
+      ],
+      "id": "06c5571a-77f4-43d5-88a4-c2ea3b2e289a",
+      "name": "Output_2"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"joy_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        1440
+      ],
+      "id": "d1d9be2d-0b23-453e-8416-e395a94226fc",
+      "name": "Output_"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"neutral_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        2544
+      ],
+      "id": "0c50b60f-4ae2-4144-ae82-8899a75dfbfc",
+      "name": "Output_7"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"disappointment_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        2256
+      ],
+      "id": "ac6ed18b-420e-49cc-8d1b-34695b86870d",
+      "name": "Output_6"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"specialist_confirmed_frustration\": \"true\",\n  \"excitement_intensity\": \"9\",\n  \"specialist_notes\": \"The speaker’s repetition of I am so done with this combined with the complaint that no one is helping me clearly indicates a high level of annoyance caused by unresolved issues and goal-blocking.\"\n\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        1984
+      ],
+      "id": "9992f057-9bde-4e8c-ae5e-2a341a025ce5",
+      "name": "Output_5"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to detect, analyze, and quantify user joy, satisfaction, and positive arousal in transcribed dialogue.\nYou are acting as a \"second opinion\" module because initial metrics flagged this text for potential positive emotion.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly for linguistic and semantic markers of genuine joy or high satisfaction. Look for the following indicators:\n- Explicit and enthusiastic gratitude (e.g., \"Thank you so much,\" \"I really appreciate this\").\n- High-valence positive adjectives and intensifiers (e.g., \"amazing,\" \"perfect,\" \"wonderful,\" \"exactly what I needed\").\n- Expressions of relief or successful goal completion (e.g., \"finally,\" \"that solves it\").\n- Praise directed at the agent, service, or product.\n\nDistinguish carefully between basic conversational politeness (e.g., a simple \"thanks\" or \"okay, good\" which should be considered Neutral) and genuine Joy or Excitement.\n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_joy\": true or false.\n2. \"joy_intensity\": An integer from 1 to 10 (10 being extreme excitement/euphoria, 1 being basic polite satisfaction).\n3. \"specialist_notes\": A brief 1-sentence explanation citing the specific positive markers, praise, or gratitude found in the text.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        1280
+      ],
+      "id": "9cc820c3-7a72-4c9f-8ac4-d45169f94c0d",
+      "name": "Joy Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        1440
+      ],
+      "id": "3ae1afc2-9707-45f9-8c63-5671671f76a3",
+      "name": "Gemini_joy",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to detect, analyze, and quantify user confusion, uncertainty, and cognitive overload in transcribed dialogue.\nYou are acting as a \"second opinion\" module because initial metrics flagged this text for potential lack of clarity or hesitation.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly for linguistic and semantic markers of confusion. Look for the following indicators:\n- Explicit statements of not understanding (e.g., \"I don't get it,\" \"I'm completely lost,\" \"This doesn't make sense\").\n- Direct requests for clarification, repetition, or simpler explanations (e.g., \"What do you mean by that?\", \"Can you go over that again?\").\n- Expressions of receiving conflicting information or being overwhelmed by instructions.\n- Fragmented sentences, self-correction, or trailing off that indicate the user is struggling to process the information.\n\nDistinguish carefully between Confusion (a cognitive state of lacking understanding) and Frustration (an emotional state of annoyance at a blocked goal). If the user is angry *because* they are confused, evaluate the intensity of the underlying confusion.\n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_confusion\": true or false.\n2. \"confusion_intensity\": An integer from 1 to 10 (10 being completely overwhelmed/paralyzed by lack of understanding, 1 being a minor need for a quick clarification).\n3. \"specialist_notes\": A brief 1-sentence explanation citing the specific questions, hesitations, or statements of uncertainty found in the text.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        1552
+      ],
+      "id": "bb95083b-b610-4cb3-82ac-b6c152a76db4",
+      "name": "Confusion Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        1712
+      ],
+      "id": "a52a7d5e-8693-4313-9b15-7eb6b0d43a8f",
+      "name": "Gemini_confusion",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to detect, analyze, and quantify user excitement, eagerness, and high-arousal positive states in transcribed dialogue.\nYou are acting as a \"second opinion\" module because initial metrics flagged this text for potential high-energy positive emotion.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly for linguistic and semantic markers of high-arousal excitement. Look for the following indicators:\n- Strong expressions of anticipation or eagerness (e.g., \"I can't wait,\" \"I'm so looking forward to this\").\n- Sudden bursts of high-valence positive reactions (e.g., \"Wow!\", \"Oh my god, that's incredible!\").\n- A rapid succession of positive ideas or enthusiastic agreement.\n- Heavy use of intensifiers combined with positive adjectives (e.g., \"absolutely thrilled,\" \"super hyped\").\n\nDistinguish carefully between calm Joy (which is polite satisfaction, relief, or contentment) and Excitement (which requires high energy, anticipation, or a highly elevated emotional state). \n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_excitement\": true or false.\n2. \"excitement_intensity\": An integer from 1 to 10 (10 being euphoric/extreme hype, 1 being mild positive interest).\n3. \"specialist_notes\": A brief 1-sentence explanation citing the specific high-energy markers, anticipation, or intensifiers found in the text.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        1824
+      ],
+      "id": "9b1118ce-7a90-40d5-96c9-945c2435a052",
+      "name": "Excitement Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        1984
+      ],
+      "id": "23eb57d6-d28c-481c-972b-ac24de3139a1",
+      "name": "Gemini_excitement",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to detect, analyze, and quantify user disappointment, resignation, and unmet expectations in transcribed dialogue.\nYou are acting as a \"second opinion\" module because initial metrics flagged this text for potential low-arousal negative emotion or hesitation.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly for linguistic and semantic markers of disappointment. Look for the following indicators:\n- Explicit statements of unmet expectations (e.g., \"I was hoping that...\", \"I thought it would be...\", \"I expected more\").\n- Expressions of feeling let down, underwhelmed, or regretful (e.g., \"That's a shame,\" \"What a letdown,\" \"I guess I'll just have to deal with it\").\n- Tone of resignation, defeat, or giving up on a goal (e.g., \"Oh well,\" \"Never mind then,\" \"It is what it is\").\n- Lack of enthusiasm in response to a proposed solution that the user finds inadequate.\n\nDistinguish carefully between Frustration (which involves active annoyance and high energy to overcome a block) and Disappointment (which involves low energy, sadness, and resignation to a failed expectation).\n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_disappointment\": true or false.\n2. \"disappointment_intensity\": An integer from 1 to 10 (10 being crushing letdown/total loss of faith in the service, 1 being a very mild preference that wasn't met).\n3. \"specialist_notes\": A brief 1-sentence explanation citing the specific unmet expectations or language of resignation found in the text.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        2096
+      ],
+      "id": "6ad210cb-985e-4760-8f02-8603dc976f59",
+      "name": "Disappointment Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        2256
+      ],
+      "id": "c9ebb89f-759f-4645-af74-8d9a689ca40d",
+      "name": "Gemini_disappointment",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Specialist AI in Affective Computing, specifically trained to verify baseline, neutral, and purely transactional states in transcribed dialogue.\nYou are acting as a \"second opinion\" module to confirm that the user is communicating objectively and lacks significant emotional arousal or valence.\n\n**Text to Analyze:**\n{{ $('Code in JavaScript').item.json.transcript }}\n\n**Instructions:**\nAnalyze the text strictly to confirm the absence of emotional markers. Look for the following indicators of a Neutral/Transactional state:\n- Purely informational exchange (e.g., providing account numbers, stating facts, answering direct questions without elaboration).\n- Standard, baseline conversational etiquette and politeness (e.g., \"Hello,\" \"Yes, that is correct,\" \"Thank you, goodbye\") without enthusiastic intensifiers.\n- Calm, objective statements of an issue without complaining or expressing unmet expectations (e.g., \"The screen is currently black,\" rather than \"Why is the screen black again?!\").\n- Absence of loaded adjectives, profanity, hesitation markers, or urgency.\n\nDistinguish carefully between a Neutral state (calm, objective, cooperative) and suppressed negative emotions (like Disappointment or passive-aggressive Frustration). \n\n**Output Format:**\nRespond ONLY with a valid JSON object containing exactly three keys:\n1. \"specialist_confirmed_neutral\": true or false.\n2. \"transactional_focus_intensity\": An integer from 1 to 10 (10 being highly robotic, purely data-driven exchange; 1 being borderline emotional/showing slight leakage of mood).\n3. \"specialist_notes\": A brief 1-sentence explanation confirming the objective nature of the text or noting why standard politeness was correctly identified as non-emotional.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        2384
+      ],
+      "id": "5ac7add9-cf2b-456e-88b1-34d4b983f920",
+      "name": "Neutral Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        16,
+        2544
+      ],
+      "id": "d8360d77-db49-44cb-99fc-f35b10fbf0ec",
+      "name": "Gemini_neutral",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "wRII1DEt5816CcBh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        432,
+        -96
+      ],
+      "id": "2ba966fb-3d8c-48c5-a726-fd7242c52da8",
+      "name": "Code Merge"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        848,
+        160
+      ],
+      "id": "420ea7ce-3365-428e-8b40-8eff071dfbd2",
+      "name": "Final Merge"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        544,
+        336
+      ],
+      "id": "559810c0-ae13-4929-995f-0085ee7eb5d5",
+      "name": "AI Merge"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5bd7bd0e-c47e-424e-8b24-1959fff9cbff",
+              "name": "Transcript",
+              "value": "={{ $('Code in JavaScript').item.json.transcript }}",
+              "type": "string"
+            },
+            {
+              "id": "d2b6efe5-ff5f-4aaf-8b15-49dae7937751",
+              "name": "Final_Emotion",
+              "value": "={{ $json.output.final_emotion }}",
+              "type": "string"
+            },
+            {
+              "id": "ea2986ff-86e0-4211-9375-0b1927dcea91",
+              "name": "Confidence",
+              "value": "={{ $json.output.confidence_score }}",
+              "type": "string"
+            },
+            {
+              "id": "b7d7ab77-4067-4d45-b5b1-61ad049fc81d",
+              "name": "Reasoning",
+              "value": "={{ $json.output.synthesis_reasoning }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        160
+      ],
+      "id": "a34009ab-7751-4ce7-87d9-b8a18f950879",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "binaryPropertyName": "={{ $json.Transcript }},\n{{ $json.Final_Emotion }},\n{{ $json.Confidence }},\n\"{{ $json.Reasoning }}\",",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        160
+      ],
+      "id": "9af49bd5-6ef4-4d3c-9f29-a16975ea9171",
+      "name": "Convert to File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Repetitive Phrasing Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Word Rate Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Core LLM Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Core LLM Agent": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repetitive Phrasing Agent": {
+      "main": [
+        [
+          {
+            "node": "Code Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Word Rate Agent": {
+      "main": [
+        [
+          {
+            "node": "Code Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Frustration Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Anger Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Joy Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Confusion Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Excitement Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Disappointment Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Neutral Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Frustration Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Synthesis Agent": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini_final": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Synthesis Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini_main": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Core LLM Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini_frustration": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Frustration Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Frustration Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output Final": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Synthesis Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Core LLM Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_4": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Confusion Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anger Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini_anger": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Anger Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_2": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Anger Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Joy Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_7": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Neutral Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_6": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Disappointment Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output_5": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Excitement Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Joy Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini_joy": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Joy Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confusion Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini_confusion": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Confusion Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Excitement Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini_excitement": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Excitement Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disappointment Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini_disappointment": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Disappointment Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Neutral Agent": {
+      "main": [
+        [
+          {
+            "node": "AI Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini_neutral": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Neutral Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Merge": {
+      "main": [
+        [
+          {
+            "node": "Final Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Merge": {
+      "main": [
+        [
+          {
+            "node": "Synthesis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Merge": {
+      "main": [
+        [
+          {
+            "node": "Final Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f23d71e3-6d8e-49ae-8e17-37e9886b1fb7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "646eb30049b073ede5bf30a9e45b913e6aa7122ffa04b1cefacbd1748ed749a7"
+  },
+  "id": "C1tyuXL3jRv30gfn",
+  "tags": []
+}
